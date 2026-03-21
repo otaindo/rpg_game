@@ -17,6 +17,58 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+// ==================== СЮЖЕТ И ЛОР ИГРЫ ====================
+type StoryChapter int
+
+const (
+	ChapterPrologue StoryChapter = iota
+	ChapterDarkRising
+	ChapterBetrayal
+	ChapterFinalStand
+)
+
+var gameStory = map[StoryChapter]struct {
+	Title       string
+	Description string
+	Enemies     []string
+	BossQuote   string
+	VictoryText string
+	DefeatText  string
+}{
+	ChapterPrologue: {
+		Title:       "Пробуждение Героя",
+		Description: "Древнее пророчество гласило: когда тень покроет королевство Элдория, из пепла восстанет избранный воин. Вы — последний наследник ордена Серебряного Клинка. Ваша миссия: остановить тёмного лорда Малгора, чьи армии уже маршируют к столице.",
+		Enemies:     []string{"Тёмный рыцарь", "Падший паладин", "Теневой ассасин"},
+		BossQuote:   "Ты всего лишь песчинка в песочных часах судьбы, герой. Твоё время истекло!",
+		VictoryText: "Вы победили первого слугу тьмы! Но это лишь начало пути. Где-то в замке Малгор готовит свой следующий ход...",
+		DefeatText:  "Тьма поглотила вас... Но пророчество ещё не исполнено. Возможно, в другой реальности вы станете тем, кто спасёт Элдорью.",
+	},
+	ChapterDarkRising: {
+		Title:       "Восход Тьмы",
+		Description: "Армии Малгора захватили восточные земли. Вы должны пробиться через его легионы, собрать древние артефакты и найти союзников среди свободных народов. Время работает против вас.",
+		Enemies:     []string{"Демонический страж", "Некромант", "Осквернённый дракон"},
+		BossQuote:   "Твоё сопротивление лишь отсрочит неизбежное. Элдория уже мертва в моих глазах!",
+		VictoryText: "Вы остановили вторжение! Но Малгор отступил в свой чёрный замок. Финальная битва ещё впереди...",
+		DefeatText:  "Ваши усилия были тщетны. Королевство пало. Но легенды о вашем подвиге будут жить вечно...",
+	},
+	ChapterBetrayal: {
+		Title:       "Предательство",
+		Description: "Среди ваших союзников оказался предатель. Доверие — теперь роскошь. Вы должны сражаться не только с врагами, но и раскрыть заговор, прежде чем он уничтожит всё, за что вы боролись.",
+		Enemies:     []string{"Двойник", "Теневой маг", "Предатель-рыцарь"},
+		BossQuote:   "Ты доверял не тем, герой. Теперь ты умрёшь в одиночестве, как и все, кто верил в свет!",
+		VictoryText: "Заговор раскрыт! Но цена победы высока. Сможете ли вы простить тех, кто обманул вас ради 'большего блага'?",
+		DefeatText:  "Предательство оказалось сильнее вашей воли. История запомнит вас как героя, павшего от руки того, кого считал братом...",
+	},
+	ChapterFinalStand: {
+		Title:       "Последний Рубеж",
+		Description: "Врата чёрного замка открыты. Малгор ждёт вас в тронном зале, окружённый тёмной магией. Это ваш последний бой. Судьба всего королевства зависит от вашего клинка.",
+		Enemies:     []string{"Тень Малгора", "Демон Бездны", "Лорд Малгор"},
+		BossQuote:   "Добро пожаловать в твой кошмар, избранный. Здесь заканчивается твоя легенда и начинается моя вечность!",
+		VictoryText: "🏆 ВЫ ПОБЕДИЛИ! 🏆\nТьма рассеялась. Элдория свободна. Ваше имя будет воспеваться в песнях тысячелетиями. Герой, вы исполнили пророчество.",
+		DefeatText:  "💀 ТЬМА ПОБЕДИЛА 💀\nНо даже в самой глубокой ночи остаётся искра надежды. Кто-то другой возьмёт ваш клинок и продолжит борьбу...",
+	},
+}
+
 // ==================== КОНФИГУРАЦИЯ ИГРЫ ====================
 const (
 	START_HP          = 100
@@ -96,6 +148,7 @@ const (
 	MsgGameOver
 	MsgError
 	MsgInventoryCommand
+	MsgStoryUpdate
 )
 
 type GameMessage struct {
@@ -120,27 +173,31 @@ type ChatData struct {
 }
 
 type GameStateData struct {
-	Players   []*PlayerState `json:"players"`
-	TurnIndex int            `json:"turn_index"`
-	Round     int            `json:"round"`
+	Players      []*PlayerState `json:"players"`
+	TurnIndex    int            `json:"turn_index"`
+	Round        int            `json:"round"`
+	StoryChapter StoryChapter   `json:"story_chapter,omitempty"`
+	StoryText    string         `json:"story_text,omitempty"`
 }
 
 type PlayerState struct {
-	Name      string    `json:"name"`
-	HP        int       `json:"hp"`
-	MaxHP     int       `json:"max_hp"`
-	Mana      int       `json:"mana"`
-	MaxMana   int       `json:"max_mana"`
-	Strength  int       `json:"strength"`
-	Gold      int       `json:"gold"`
-	Inventory []Item    `json:"inventory"`
-	Equipment []Item    `json:"equipment"`
-	Abilities []Ability `json:"abilities"`
-	Effects   []Effect  `json:"effects"`
+	Name         string    `json:"name"`
+	HP           int       `json:"hp"`
+	MaxHP        int       `json:"max_hp"`
+	Mana         int       `json:"mana"`
+	MaxMana      int       `json:"max_mana"`
+	Strength     int       `json:"strength"`
+	Gold         int       `json:"gold"`
+	Inventory    []Item    `json:"inventory"`
+	Equipment    []Item    `json:"equipment"`
+	Abilities    []Ability `json:"abilities"`
+	Effects      []Effect  `json:"effects"`
+	StoryProgress StoryChapter `json:"story_progress,omitempty"`
 }
 
 type GameOverData struct {
 	WinnerName string `json:"winner_name"`
+	StoryEnding string `json:"story_ending,omitempty"`
 }
 
 type ErrorData struct {
@@ -150,6 +207,12 @@ type ErrorData struct {
 type InventoryCommandData struct {
 	Command   string `json:"command"`
 	ItemIndex int    `json:"item_index,omitempty"`
+}
+
+type StoryUpdateData struct {
+	Chapter StoryChapter `json:"chapter"`
+	Text    string       `json:"text"`
+	Title   string       `json:"title"`
 }
 
 // ==================== СТРУКТУРЫ ДАННЫХ ====================
@@ -175,6 +238,7 @@ type Item struct {
 	Price        int      `json:"price"`
 	EffectOnHit  *Effect  `json:"-"`
 	EffectChance int      `json:"-"`
+	Lore         string   `json:"lore,omitempty"`
 }
 
 type Character interface {
@@ -195,22 +259,25 @@ type Character interface {
 }
 
 type Player struct {
-	Name         string
-	HP           int
-	MaxHP        int
-	Mana         int
-	MaxMana      int
-	Strength     int
-	BaseStrength int
-	Gold         int
-	Inventory    []Item
-	Equipment    []Item
-	Abilities    []Ability
-	ActiveBuffs  struct {
+	Name          string
+	HP            int
+	MaxHP         int
+	Mana          int
+	MaxMana       int
+	Strength      int
+	BaseStrength  int
+	Gold          int
+	Inventory     []Item
+	Equipment     []Item
+	Abilities     []Ability
+	ActiveBuffs   struct {
 		AttackBuff  int
 		DefenseBuff int
 	}
-	Effects []Effect
+	Effects       []Effect
+	StoryProgress StoryChapter
+	Quests        []string
+	Reputation    map[string]int
 }
 
 type Enemy struct {
@@ -223,12 +290,15 @@ type Enemy struct {
 	Ability    Ability
 	DeathQuote string
 	Effects    []Effect
+	StoryRole  string
+	Chapter    StoryChapter
 }
 
 type Merchant struct {
 	Name     string
 	Items    []Item
 	Dialogue string
+	StoryHint string
 }
 
 // ==================== РЕАЛИЗАЦИЯ МЕТОДОВ ====================
@@ -440,6 +510,9 @@ func (p *Player) TakeOff(i int) {
 	p.Equipment = append(p.Equipment[:i], p.Equipment[i+1:]...)
 	p.Inventory = append(p.Inventory, item)
 	fmt.Printf("Вы сняли: %s\n", item.Name)
+	if item.Lore != "" {
+		fmt.Printf("📜 %s\n", item.Lore)
+	}
 }
 
 func (p *Player) Equip(i int) {
@@ -453,6 +526,9 @@ func (p *Player) Equip(i int) {
 		p.SetMana(p.Mana + item.PlusMana)
 		p.Inventory = append(p.Inventory[:i], p.Inventory[i+1:]...)
 		fmt.Printf("Вы использовали %s!\n", item.Name)
+		if item.Lore != "" {
+			fmt.Printf("📜 %s\n", item.Lore)
+		}
 		return
 	}
 	for _, equipped := range p.Equipment {
@@ -464,6 +540,9 @@ func (p *Player) Equip(i int) {
 	p.Inventory = append(p.Inventory[:i], p.Inventory[i+1:]...)
 	p.Equipment = append(p.Equipment, item)
 	fmt.Printf("Вы экипировали: %s\n", item.Name)
+	if item.Lore != "" {
+		fmt.Printf("📜 %s\n", item.Lore)
+	}
 }
 
 func (p *Player) UseItem(i int) {
@@ -477,6 +556,9 @@ func (p *Player) UseItem(i int) {
 		p.SetMana(p.Mana + item.PlusMana)
 		p.Inventory = append(p.Inventory[:i], p.Inventory[i+1:]...)
 		fmt.Printf("Вы использовали %s!\n", item.Name)
+		if item.Lore != "" {
+			fmt.Printf("📜 %s\n", item.Lore)
+		}
 	} else {
 		fmt.Println("Этот предмет нельзя использовать напрямую.")
 	}
@@ -499,6 +581,9 @@ func (p *Player) ShowInventory() {
 		case Consumable:
 			fmt.Printf(" (Расходник, +%d HP, +%d маны)", item.PlusHP, item.PlusMana)
 		}
+		if item.Lore != "" {
+			fmt.Printf("\n   📜 %s", item.Lore)
+		}
 		fmt.Println()
 	}
 }
@@ -516,6 +601,9 @@ func (p *Player) ShowEquipment() {
 			fmt.Printf(" (Оружие, +%d к атаке)", item.Attack)
 		case Armor:
 			fmt.Printf(" (Броня, +%d к защите)", item.Defence)
+		}
+		if item.Lore != "" {
+			fmt.Printf("\n   📜 %s", item.Lore)
 		}
 		fmt.Println()
 	}
@@ -553,14 +641,14 @@ func createGameItems() []Item {
 	}
 	
 	return []Item{
-		{Name: "Длинный меч", Type: Weapon, Attack: 18, Price: 125},
-		{Name: "Боевой топор", Type: Weapon, Attack: 23, Price: 177},
-		{Name: "Кольчуга", Type: Armor, Defence: 10, Price: 125},
-		{Name: "Латный доспех", Type: Armor, Defence: 15, Price: 150},
-		{Name: "Малое зелье здоровья", Type: Consumable, PlusHP: 20, Price: 20},
-		{Name: "Большое зелье здоровья", Type: Consumable, PlusHP: 50, Price: 45},
-		{Name: "Отравленный кинжал", Type: Weapon, Attack: 15, Price: 150, EffectOnHit: &poisonEffect, EffectChance: 30},
-		{Name: "Кровавый топор", Type: Weapon, Attack: 28, Price: 220, EffectOnHit: &bleedEffect, EffectChance: 25},
+		{Name: "Длинный меч", Type: Weapon, Attack: 18, Price: 125, Lore: "Клинок, ковавшийся в кузницах Серебряного Ордена. Легенды гласят, что он помнит прикосновение первого короля Элдории."},
+		{Name: "Боевой топор", Type: Weapon, Attack: 23, Price: 177, Lore: "Топор северных варваров. Каждый шрам на его лезвии — история битвы."},
+		{Name: "Кольчуга", Type: Armor, Defence: 10, Price: 125, Lore: "Лёгкая, но надёжная защита. Носилась рыцарями-странниками."},
+		{Name: "Латный доспех", Type: Armor, Defence: 15, Price: 150, Lore: "Тяжёлые латы, выкованные мастерами Гномьих Гор. Выдерживают удары, от которых ломаются обычные мечи."},
+		{Name: "Малое зелье здоровья", Type: Consumable, PlusHP: 20, Price: 20, Lore: "Эликсир, сваренный из лунных трав. Восстанавливает силы в трудный час."},
+		{Name: "Большое зелье здоровья", Type: Consumable, PlusHP: 50, Price: 45, Lore: "Редкое зелье, рецепт которого утерян. Говорят, в его составе есть слеза феникса."},
+		{Name: "Отравленный кинжал", Type: Weapon, Attack: 15, Price: 150, EffectOnHit: &poisonEffect, EffectChance: 30, Lore: "Клинок ассасинов Теневого Клана. Яд на его лезвии добывается из цветов, растущих только в Долине Смерти."},
+		{Name: "Кровавый топор", Type: Weapon, Attack: 28, Price: 220, EffectOnHit: &bleedEffect, EffectChance: 25, Lore: "Проклятое оружие. Чем больше крови оно проливает, тем острее становится его лезвие."},
 	}
 }
 
@@ -575,19 +663,149 @@ func createAbilities() []Ability {
 	}
 	
 	return []Ability{
-		{Name: "Смертельный удар", Description: "Мощный удар", Type: DamageAbility, Damage: 100, ManaCost: 80},
-		{Name: "Быстрый выпад", Description: "Средний урон", Type: DamageAbility, Damage: 10, ManaCost: 5},
-		{Name: "Боевой дух", Description: "Бафф атаки", Type: BuffAbility, BuffAttack: 10, ManaCost: 10},
-		{Name: "Молитва", Description: "Лечение", Type: HealAbility, Heal: 25, ManaCost: 15},
-		{Name: "Отравленный клинок", Description: "Урон + яд", Type: DebuffAbility, Damage: 20, ManaCost: 20, Effect: &poisonEffect},
+		{Name: "Смертельный удар", Description: "Мощный удар, наносящий огромный урон", Type: DamageAbility, Damage: 100, ManaCost: 80},
+		{Name: "Быстрый выпад", Description: "Стремительная атака со средним уроном", Type: DamageAbility, Damage: 10, ManaCost: 5},
+		{Name: "Боевой дух", Description: "Внутренняя концентрация усиливает атаку и защиту", Type: BuffAbility, BuffAttack: 10, ManaCost: 10},
+		{Name: "Молитва", Description: "Обращение к древним богам исцеляет раны", Type: HealAbility, Heal: 25, ManaCost: 15},
+		{Name: "Отравленный клинок", Description: "Удар, накладывающий яд на врага", Type: DebuffAbility, Damage: 20, ManaCost: 20, Effect: &poisonEffect},
 	}
 }
 
 func getStartingInventory() []Item {
 	return []Item{
-		{Name: "Меч новобранца", Type: Weapon, Attack: 5},
-		{Name: "Стёганый доспех", Type: Armor, Defence: 5},
-		{Name: "Малое зелье здоровья", Type: Consumable, PlusHP: 20},
+		{Name: "Меч новобранца", Type: Weapon, Attack: 5, Lore: "Ваш первый клинок. Простой, но надёжный. С него начинается путь героя."},
+		{Name: "Стёганый доспех", Type: Armor, Defence: 5, Lore: "Лёгкая защита, в которой вы начинали обучение в Ордене."},
+		{Name: "Малое зелье здоровья", Type: Consumable, PlusHP: 20, Lore: "Подарок наставника на случай трудной битвы."},
+	}
+}
+
+// ==================== СЮЖЕТНЫЕ ФУНКЦИИ ====================
+func printStoryIntroduction() {
+	fmt.Println("\n" + strings.Repeat("═", 60))
+	fmt.Println("🗡️  ЭЛДОРИЯ: ХРОНИКИ ИЗБРАННОГО  🗡️")
+	fmt.Println(strings.Repeat("═", 60))
+	fmt.Println("\n" + gameStory[ChapterPrologue].Description)
+	fmt.Println("\n" + strings.Repeat("─", 60))
+	fmt.Println("📜 ВАША ИСТОРИЯ НАЧИНАЕТСЯ...")
+	fmt.Println(strings.Repeat("─", 60) + "\n")
+}
+
+func printChapterIntro(chapter StoryChapter) {
+	ch := gameStory[chapter]
+	fmt.Println("\n" + strings.Repeat("★", 60))
+	fmt.Printf("📖 ГЛАВА %d: %s\n", chapter+1, ch.Title)
+	fmt.Println(strings.Repeat("★", 60))
+	fmt.Println("\n" + ch.Description)
+	fmt.Println("\n⚔️  Предстоящие противники:")
+	for _, enemy := range ch.Enemies {
+		fmt.Printf("   • %s\n", enemy)
+	}
+	fmt.Println(strings.Repeat("─", 60) + "\n")
+}
+
+func printVictoryStory(chapter StoryChapter) {
+	ch := gameStory[chapter]
+	fmt.Println("\n" + strings.Repeat("🌟", 30))
+	fmt.Println(ch.VictoryText)
+	fmt.Println(strings.Repeat("🌟", 30) + "\n")
+}
+
+func printDefeatStory(chapter StoryChapter) {
+	ch := gameStory[chapter]
+	fmt.Println("\n" + strings.Repeat("💀", 30))
+	fmt.Println(ch.DefeatText)
+	fmt.Println(strings.Repeat("💀", 30) + "\n")
+}
+
+func createStoryEnemy(chapter StoryChapter) *Enemy {
+	ch := gameStory[chapter]
+	enemyName := ch.Enemies[rand.Intn(len(ch.Enemies))]
+	
+	enemies := map[string]Enemy{
+		"Тёмный рыцарь": {
+			Name: "Тёмный рыцарь", HP: 80, Mana: 40, Strength: 12,
+			DeathQuote: "Малгор... отомсти... за меня...",
+			StoryRole: "Первый слуга Тьмы, посланный остановить вас",
+			Chapter: ChapterPrologue,
+		},
+		"Падший паладин": {
+			Name: "Падший паладин", HP: 95, Mana: 50, Strength: 14,
+			DeathQuote: "Свет... покинул меня... но тьма... тоже не приняла...",
+			StoryRole: "Бывший брат по Ордену, соблазнённый обещаниями Малгора",
+			Chapter: ChapterPrologue,
+		},
+		"Теневой ассасин": {
+			Name: "Теневой ассасин", HP: 70, Mana: 60, Strength: 16,
+			DeathQuote: "Тени... всегда... найдут... тебя...",
+			StoryRole: "Убийца из Теневого Клана, нанятый для устранения героя",
+			Chapter: ChapterPrologue,
+		},
+		"Демонический страж": {
+			Name: "Демонический страж", HP: 120, Mana: 30, Strength: 18,
+			DeathQuote: "Врата Бездны... уже открыты... слишком поздно...",
+			StoryRole: "Демон, призванный Малгором для охраны восточных земель",
+			Chapter: ChapterDarkRising,
+		},
+		"Некромант": {
+			Name: "Некромант", HP: 60, Mana: 80, Strength: 10,
+			DeathQuote: "Смерть... не конец... я вернусь... из праха...",
+			StoryRole: "Тёмный маг, воскрешающий павших воинов для армии Малгора",
+			Chapter: ChapterDarkRising,
+		},
+		"Осквернённый дракон": {
+			Name: "Осквернённый дракон", HP: 150, Mana: 40, Strength: 22,
+			DeathQuote: "Огонь... гаснет... но тьма... вечна...",
+			StoryRole: "Древний дракон, чью душу поработила магия Малгора",
+			Chapter: ChapterDarkRising,
+		},
+		"Двойник": {
+			Name: "Двойник", HP: 100, Mana: 50, Strength: 10,
+			DeathQuote: "Ты так и не понял... кто настоящий враг...",
+			StoryRole: "Магическая копия вас, созданная предателем",
+			Chapter: ChapterBetrayal,
+		},
+		"Теневой маг": {
+			Name: "Теневой маг", HP: 75, Mana: 90, Strength: 12,
+			DeathQuote: "Иллюзии... были моим оружием... а твоя вера... моей жертвой...",
+			StoryRole: "Мастер иллюзий, скрывающий истинного предателя",
+			Chapter: ChapterBetrayal,
+		},
+		"Предатель-рыцарь": {
+			Name: "Предатель-рыцарь", HP: 110, Mana: 45, Strength: 15,
+			DeathQuote: "Я сделал это... ради Элдории... ты поймёшь... когда станет... слишком поздно...",
+			StoryRole: "Ваш бывший наставник, пошедший на сделку с тьмой 'ради большего блага'",
+			Chapter: ChapterBetrayal,
+		},
+		"Тень Малгора": {
+			Name: "Тень Малгора", HP: 130, Mana: 70, Strength: 20,
+			DeathQuote: "Это лишь... тень... истинный ужас... ещё впереди...",
+			StoryRole: "Магическая проекция Малгора, испытывающая вашу силу",
+			Chapter: ChapterFinalStand,
+		},
+		"Демон Бездны": {
+			Name: "Демон Бездны", HP: 180, Mana: 50, Strength: 25,
+			DeathQuote: "Бездна... ждёт... всех... нас...",
+			StoryRole: "Древнее зло, освобождённое Малгором в отчаянии",
+			Chapter: ChapterFinalStand,
+		},
+		"Лорд Малгор": {
+			Name: "Лорд Малгор", HP: 200, Mana: 100, Strength: 28,
+			DeathQuote: "Невозможно... я... бог... тьмы... не может... пасть... от руки... смертного...",
+			StoryRole: "Главный антагонист, тёмный лорд, стремящийся поглотить Элдорию",
+			Chapter: ChapterFinalStand,
+		},
+	}
+	
+	if enemy, ok := enemies[enemyName]; ok {
+		return &enemy
+	}
+	
+	// Fallback
+	return &Enemy{
+		Name: enemyName, HP: 100, Mana: 50, Strength: 15,
+		DeathQuote: "Тьма... никогда... не умрёт...",
+		StoryRole: "Слуга Тьмы",
+		Chapter: chapter,
 	}
 }
 
@@ -606,6 +824,7 @@ type ServerGame struct {
 	actionCh [2]chan pendingAction
 	mu       sync.Mutex
 	active   bool
+	chapter  StoryChapter
 }
 
 var (
@@ -624,7 +843,7 @@ func wsHandler(w http.ResponseWriter, r *http.Request) {
 
 	gameMu.Lock()
 	if serverGame == nil {
-		serverGame = &ServerGame{round: 1, active: true}
+		serverGame = &ServerGame{round: 1, active: true, chapter: ChapterPrologue}
 		serverGame.actionCh[0] = make(chan pendingAction, 1)
 		serverGame.actionCh[1] = make(chan pendingAction, 1)
 	}
@@ -672,6 +891,21 @@ func wsHandler(w http.ResponseWriter, r *http.Request) {
 		Gold:         START_GOLD,
 		Inventory:    getStartingInventory(),
 		Abilities:    []Ability{createAbilities()[1], createAbilities()[2], createAbilities()[3]},
+		StoryProgress: ChapterPrologue,
+		Quests:        []string{"Победить первого противника", "Найти древний артефакт"},
+		Reputation:    map[string]int{"Орден": 50, "Народ": 30, "Торговцы": 40},
+	}
+
+	// Отправляем сюжетное вступление первому игроку
+	if playerIndex == 0 {
+		conn.WriteJSON(GameMessage{
+			Type: MsgStoryUpdate,
+			Data: StoryUpdateData{
+				Chapter: ChapterPrologue,
+				Title:   gameStory[ChapterPrologue].Title,
+				Text:    gameStory[ChapterPrologue].Description,
+			},
+		})
 	}
 
 	gameMu.Lock()
@@ -789,7 +1023,10 @@ func handleDisconnect(playerIndex int) {
 		})
 		broadcastUnlocked(GameMessage{
 			Type: MsgGameOver,
-			Data: GameOverData{WinnerName: serverGame.players[other].Name},
+			Data: GameOverData{
+				WinnerName:  serverGame.players[other].Name,
+				StoryEnding: "Битва прервана. История ждёт своего продолжения...",
+			},
 		})
 	}
 
@@ -815,8 +1052,9 @@ func gameLoop() {
 		}
 
 		state := GameStateData{
-			Players: []*PlayerState{playerToState(p0), playerToState(p1)},
-			Round:   serverGame.round,
+			Players:      []*PlayerState{playerToState(p0), playerToState(p1)},
+			Round:        serverGame.round,
+			StoryChapter: serverGame.chapter,
 		}
 		broadcastUnlocked(GameMessage{Type: MsgGameState, Data: state})
 		gameMu.Unlock()
@@ -902,7 +1140,13 @@ func gameLoop() {
 			if p0.IsAlive() {
 				winner = p0.Name
 			}
-			broadcastUnlocked(GameMessage{Type: MsgGameOver, Data: GameOverData{WinnerName: winner}})
+			broadcastUnlocked(GameMessage{
+				Type: MsgGameOver,
+				Data: GameOverData{
+					WinnerName:  winner,
+					StoryEnding: gameStory[serverGame.chapter].VictoryText,
+				},
+			})
 			serverGame.active = false
 			gameMu.Unlock()
 			return
@@ -922,8 +1166,9 @@ func broadcastGameState() {
 	}
 
 	state := GameStateData{
-		Players: []*PlayerState{playerToState(serverGame.players[0]), playerToState(serverGame.players[1])},
-		Round:   serverGame.round,
+		Players:      []*PlayerState{playerToState(serverGame.players[0]), playerToState(serverGame.players[1])},
+		Round:        serverGame.round,
+		StoryChapter: serverGame.chapter,
 	}
 	broadcastUnlocked(GameMessage{Type: MsgGameState, Data: state})
 }
@@ -954,17 +1199,18 @@ func playerToState(p *Player) *PlayerState {
 		return nil
 	}
 	return &PlayerState{
-		Name:      p.Name,
-		HP:        p.HP,
-		MaxHP:     p.MaxHP,
-		Mana:      p.Mana,
-		MaxMana:   p.MaxMana,
-		Strength:  p.GetStrength(),
-		Gold:      p.Gold,
-		Inventory: p.Inventory,
-		Equipment: p.Equipment,
-		Abilities: p.Abilities,
-		Effects:   p.Effects,
+		Name:          p.Name,
+		HP:            p.HP,
+		MaxHP:         p.MaxHP,
+		Mana:          p.Mana,
+		MaxMana:       p.MaxMana,
+		Strength:      p.GetStrength(),
+		Gold:          p.Gold,
+		Inventory:     p.Inventory,
+		Equipment:     p.Equipment,
+		Abilities:     p.Abilities,
+		Effects:       p.Effects,
+		StoryProgress: p.StoryProgress,
 	}
 }
 
@@ -1071,7 +1317,21 @@ func handleServerMessage(msg GameMessage) {
 		var gd GameOverData
 		json.Unmarshal(data, &gd)
 		fmt.Printf("\n========== ИГРА ОКОНЧЕНА ==========\n🏆 %s ПОБЕДИЛ! 🏆\n", gd.WinnerName)
+		if gd.StoryEnding != "" {
+			fmt.Println("\n📜 ЭПИЛОГ:")
+			fmt.Println(gd.StoryEnding)
+		}
 		inGame = false
+		
+	case MsgStoryUpdate:
+		data, _ := json.Marshal(msg.Data)
+		var sd StoryUpdateData
+		json.Unmarshal(data, &sd)
+		fmt.Println("\n" + strings.Repeat("★", 60))
+		fmt.Printf("📖 %s\n", sd.Title)
+		fmt.Println(strings.Repeat("★", 60))
+		fmt.Println("\n" + sd.Text)
+		fmt.Println(strings.Repeat("─", 60) + "\n")
 	}
 }
 
@@ -1080,6 +1340,9 @@ func printGameState() {
 		return
 	}
 	fmt.Printf("\n=== РАУНД %d ===\n", gameState.Round)
+	if gameState.StoryChapter >= 0 {
+		fmt.Printf("📜 Глава: %s\n", gameStory[gameState.StoryChapter].Title)
+	}
 	for i, p := range gameState.Players {
 		if p == nil {
 			continue
@@ -1217,9 +1480,17 @@ func runWSServer() {
 	}
 }
 
-// ==================== PvE БОЙ ====================
-func fight(player Character, enemy Character) bool {
+// ==================== PvE БОЙ С СЮЖЕТОМ ====================
+func fightWithStory(player *Player, enemy *Enemy) bool {
 	reader := bufio.NewReader(os.Stdin)
+	
+	// Представление врага с сюжетным контекстом
+	fmt.Printf("\n⚔️  ВСТРЕЧА: %s ⚔️\n", enemy.Name)
+	if enemy.StoryRole != "" {
+		fmt.Printf("📜 %s\n", enemy.StoryRole)
+	}
+	fmt.Println(strings.Repeat("─", 50))
+	
 	round := 1
 	for player.IsAlive() && enemy.IsAlive() {
 		fmt.Printf("\n=== РАУНД %d ===\n", round)
@@ -1244,17 +1515,15 @@ func fight(player Character, enemy Character) bool {
 				playerBlock = player.Block()
 				abilityUsed = false
 			case "2":
-				if p, ok := player.(*Player); ok {
-					p.ShowAbilities()
-					if len(p.Abilities) > 0 {
-						fmt.Print("Выберите способность: ")
-						abilityInput, _ := reader.ReadString('\n')
-						abilityInput = strings.TrimSpace(abilityInput)
-						if idx, err := strconv.Atoi(abilityInput); err == nil && idx >= 0 && idx < len(p.Abilities) {
-							chosenAbility = p.Abilities[idx]
-							result := player.UseAbility(chosenAbility, enemy)
-							fmt.Println(result)
-						}
+				player.ShowAbilities()
+				if len(player.Abilities) > 0 {
+					fmt.Print("Выберите способность: ")
+					abilityInput, _ := reader.ReadString('\n')
+					abilityInput = strings.TrimSpace(abilityInput)
+					if idx, err := strconv.Atoi(abilityInput); err == nil && idx >= 0 && idx < len(player.Abilities) {
+						chosenAbility = player.Abilities[idx]
+						result := player.UseAbility(chosenAbility, enemy)
+						fmt.Println(result)
 					}
 				}
 				playerBlock = player.Block()
@@ -1282,26 +1551,26 @@ func fight(player Character, enemy Character) bool {
 			damagePlayer := player.GetStrength()
 			if rand.Intn(100) < CRITICAL_CHANCE {
 				damagePlayer *= 2
-				fmt.Printf("КРИТИЧЕСКИЙ УДАР! ")
+				fmt.Printf("💥 КРИТИЧЕСКИЙ УДАР! ")
 			}
 			if playerHit != enemyBlock {
 				enemy.SetHP(enemy.GetHP() - damagePlayer)
-				fmt.Printf("%s наносит %d урона по %s!\n", player.GetName(), damagePlayer, enemy.GetName())
+				fmt.Printf("⚔️ %s наносит %d урона по %s!\n", player.GetName(), damagePlayer, enemy.GetName())
 			} else {
-				fmt.Printf("%s блокирует удар в %s!\n", enemy.GetName(), enemyBlock)
+				fmt.Printf("🛡️ %s блокирует удар в %s!\n", enemy.GetName(), enemyBlock)
 			}
 
 			// Удар врага
 			damageEnemy := enemy.GetStrength()
 			if rand.Intn(100) < CRITICAL_CHANCE {
 				damageEnemy *= 2
-				fmt.Printf("КРИТИЧЕСКИЙ УДАР! ")
+				fmt.Printf("💥 КРИТИЧЕСКИЙ УДАР! ")
 			}
 			if enemyHit != playerBlock {
 				player.SetHP(player.GetHP() - damageEnemy)
-				fmt.Printf("%s наносит %d урона по %s!\n", enemy.GetName(), damageEnemy, player.GetName())
+				fmt.Printf("⚔️ %s наносит %d урона по %s!\n", enemy.GetName(), damageEnemy, player.GetName())
 			} else {
-				fmt.Printf("%s блокирует удар в %s!\n", player.GetName(), playerBlock)
+				fmt.Printf("🛡️ %s блокирует удар в %s!\n", player.GetName(), playerBlock)
 			}
 		}
 
@@ -1313,10 +1582,26 @@ func fight(player Character, enemy Character) bool {
 	}
 
 	if player.IsAlive() {
-		fmt.Printf("\n%s побеждает!\n", player.GetName())
+		fmt.Printf("\n🏆 %s побеждает!\n", player.GetName())
+		if enemy.DeathQuote != "" {
+			fmt.Printf("\n💬 Последние слова %s:\n«%s»\n", enemy.Name, enemy.DeathQuote)
+		}
+		// Награда
+		player.Gold += enemy.GoldDrop
+		if len(enemy.Loot) > 0 {
+			item := enemy.Loot[rand.Intn(len(enemy.Loot))]
+			player.Inventory = append(player.Inventory, item)
+			fmt.Printf("\n🎁 Вы получили: %s (%d золота)\n", item.Name, enemy.GoldDrop)
+			if item.Lore != "" {
+				fmt.Printf("📜 %s\n", item.Lore)
+			}
+		}
 		return true
 	} else {
-		fmt.Printf("\n%s побеждает!\n", enemy.GetName())
+		fmt.Printf("\n💀 %s побеждает!\n", enemy.GetName())
+		if enemy.DeathQuote != "" {
+			fmt.Printf("\n💬 Последние слова %s:\n«%s»\n", enemy.Name, enemy.DeathQuote)
+		}
 		return false
 	}
 }
@@ -1327,6 +1612,7 @@ func pvpFight(players []*Player) {
 	round := 1
 	fmt.Println("\n=== НАЧАЛО PVP БИТВЫ ===")
 	fmt.Printf("%s VS %s\n", players[0].Name, players[1].Name)
+	fmt.Println("\n📜 Два героя встречаются на арене судьбы. Только один уйдёт живым...")
 
 	for players[0].IsAlive() && players[1].IsAlive() {
 		fmt.Printf("\n========== РАУНД %d ==========\n", round)
@@ -1386,6 +1672,7 @@ func createPlayer(index int) *Player {
 		Gold:         START_GOLD,
 		Inventory:    getStartingInventory(),
 		Abilities:    []Ability{createAbilities()[1], createAbilities()[2], createAbilities()[3]},
+		StoryProgress: ChapterPrologue,
 	}
 }
 
@@ -1395,7 +1682,7 @@ func main() {
 	reader := bufio.NewReader(os.Stdin)
 
 	fmt.Println("=== ВЫБОР РЕЖИМА ИГРЫ ===")
-	fmt.Println("1 - Одиночная игра (PvE)")
+	fmt.Println("1 - Одиночная игра (Сюжетная кампания)")
 	fmt.Println("2 - Мультиплеер (Горячий стул)")
 	fmt.Println("3 - Мультиплеер (По сети - Сервер)")
 	fmt.Println("4 - Мультиплеер (По сети - Клиент)")
@@ -1406,7 +1693,12 @@ func main() {
 
 	switch mode {
 	case "1":
-		fmt.Println("\n=== ОДИНОЧНАЯ ИГРА ===")
+		fmt.Println("\n" + strings.Repeat("✨", 30))
+		fmt.Println("🗡️  ОДИНОЧНАЯ КАМПАНИЯ  🗡️")
+		fmt.Println(strings.Repeat("✨", 30))
+		
+		printStoryIntroduction()
+		
 		fmt.Print("Введите имя вашего рыцаря: ")
 		playerName, _ := reader.ReadString('\n')
 		playerName = strings.TrimSpace(playerName)
@@ -1422,23 +1714,90 @@ func main() {
 			Gold:         START_GOLD,
 			Inventory:    getStartingInventory(),
 			Abilities:    []Ability{createAbilities()[1], createAbilities()[2], createAbilities()[3]},
+			StoryProgress: ChapterPrologue,
+			Quests:        []string{"Победить первого противника", "Достичь столицы"},
 		}
 
-		enemy := &Enemy{
-			Name:     "Тёмный рыцарь",
-			HP:       80,
-			Mana:     40,
-			Strength: 12,
+		// Сюжетная прогрессия
+		chapters := []StoryChapter{ChapterPrologue, ChapterDarkRising, ChapterBetrayal, ChapterFinalStand}
+		
+		for _, chapter := range chapters {
+			printChapterIntro(chapter)
+			fmt.Print("Нажмите Enter чтобы продолжить...")
+			reader.ReadString('\n')
+			
+			enemy := createStoryEnemy(chapter)
+			fmt.Printf("\n⚔️  БИТВА: %s ⚔️\n", enemy.Name)
+			fmt.Printf("📜 %s\n", enemy.StoryRole)
+			fmt.Print("Нажмите Enter чтобы начать бой...")
+			reader.ReadString('\n')
+
+			if fightWithStory(player, enemy) {
+				printVictoryStory(chapter)
+				
+				// Восстановление между битвами
+				if chapter < ChapterFinalStand {
+					healAmount := HEAL_BETWEEN_BOSS
+					player.SetHP(player.HP + healAmount)
+					player.Mana = player.MaxMana
+					fmt.Printf("💚 Вы восстановились: +%d HP, мана восполнена.\n", healAmount)
+					
+					// Выбор: магазин или продолжить
+					fmt.Println("\nЧто будете делать?")
+					fmt.Println("1 - Посетить торговца")
+					fmt.Println("2 - Продолжить путь")
+					fmt.Print("Выбор: ")
+					choice, _ := reader.ReadString('\n')
+					choice = strings.TrimSpace(choice)
+					
+					if choice == "1" {
+						merchant := Merchant{
+							Name: "Старый торговец",
+							Dialogue: "Приветствую, герой! У меня есть товары для тех, кто сражается со тьмой.",
+							StoryHint: "Говорят, на севере видели странного путника в чёрном плаще...",
+							Items: []Item{
+								{Name: "Зелье маны", Type: Consumable, PlusMana: 30, Price: 30, Lore: "Синий эликсир, восстанавливающий магическую силу."},
+								{Name: "Свиток защиты", Type: Consumable, PlusHP: 0, Price: 50, Lore: "Древний свиток с заклинанием временной защиты."},
+							},
+						}
+						fmt.Printf("\n🏪 %s\n", merchant.Name)
+						fmt.Println(merchant.Dialogue)
+						if merchant.StoryHint != "" {
+							fmt.Printf("🤫 «%s»\n", merchant.StoryHint)
+						}
+						fmt.Println("\nТовары:")
+						for i, item := range merchant.Items {
+							fmt.Printf("%d. %s - %d золота", i+1, item.Name, item.Price)
+							if item.Lore != "" {
+								fmt.Printf("\n   📜 %s", item.Lore)
+							}
+							fmt.Println()
+						}
+						fmt.Print("\nКупить предмет? (номер или 0 для отказа): ")
+						buyChoice, _ := reader.ReadString('\n')
+						buyChoice = strings.TrimSpace(buyChoice)
+						if idx, err := strconv.Atoi(buyChoice); err == nil && idx > 0 && idx <= len(merchant.Items) && player.Gold >= merchant.Items[idx-1].Price {
+							item := merchant.Items[idx-1]
+							player.Gold -= item.Price
+							player.Inventory = append(player.Inventory, item)
+							fmt.Printf("✅ Вы купили %s за %d золота!\n", item.Name, item.Price)
+						}
+					}
+					fmt.Print("\nНажмите Enter для перехода к следующей главе...")
+					reader.ReadString('\n')
+				}
+			} else {
+				printDefeatStory(chapter)
+				break
+			}
 		}
-
-		fmt.Printf("\nПриготовьтесь к бою с %s!\n", enemy.Name)
-		fmt.Print("Нажмите Enter чтобы начать бой...")
-		reader.ReadString('\n')
-
-		if fight(player, enemy) {
-			fmt.Println("\n🎉 ПОБЕДА! 🎉")
-		} else {
-			fmt.Println("\n💀 ВЫ ПОГИБЛИ 💀")
+		
+		if player.IsAlive() {
+			fmt.Println("\n" + strings.Repeat("🎉", 30))
+			fmt.Println("🏆 КАМПАНИЯ ЗАВЕРШЕНА! 🏆")
+			fmt.Println(strings.Repeat("🎉", 30))
+			fmt.Printf("\nГерой %s спас Элдорию!\n", player.Name)
+			fmt.Println("Ваше имя будет воспеваться в легендах...")
 		}
 
 	case "2":
